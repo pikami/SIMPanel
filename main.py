@@ -3,6 +3,7 @@ import uasyncio as asyncio
 import sdcard, os, logger, network
 from bridge import Bridge
 from uart_receiver import ModuleStatus
+from web_server import WebServer
 
 SPI_BUS = 1
 PIN_SCK = 10
@@ -74,6 +75,11 @@ async def main():
         module_status = ModuleStatus(logger=log)
         bridge.register_uart_receiver(module_status)
         log.printLn("ModuleStatus registered for UART message parsing")
+
+        # Create and start web server
+        web_server = WebServer(port=80, module_status=module_status, logger=log)
+        await web_server.start()
+        log.printLn("Web server started on port 80")
 
         # Start the bridge (this will run the async event loop)
         await bridge.run()
