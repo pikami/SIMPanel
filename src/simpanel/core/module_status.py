@@ -1,29 +1,5 @@
-"""
-UART Receiver Interface and ModuleStatus
-Defines the interface for UART message receivers and implements ModuleStatus for parsing module messages.
-"""
-
-import uasyncio as asyncio
+from .uart_receiver import UARTReceiver
 import re
-
-
-class UARTReceiver:
-    """
-    Interface/protocol for UART message receivers.
-    Any class that wants to receive UART messages should implement the process method.
-    """
-
-    async def process(self, data):
-        """
-        Process incoming UART data.
-
-        Args:
-            data: bytes received from UART
-
-        This method should be implemented by classes that want to receive UART messages.
-        """
-        raise NotImplementedError("Subclasses must implement process method")
-
 
 class ModuleStatus(UARTReceiver):
     """
@@ -148,4 +124,3 @@ class ModuleStatus(UARTReceiver):
             if value is not None:
                 parts.append(f"{key}={value}")
         return f"ModuleStatus({', '.join(parts)})"
-

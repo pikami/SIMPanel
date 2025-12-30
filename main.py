@@ -1,9 +1,11 @@
 from machine import SPI, Pin
 import uasyncio as asyncio
-import sdcard, os, logger, network
-from bridge import Bridge
-from uart_receiver import ModuleStatus
-from web_server import WebServer
+import os, network
+from src.simpanel.hardware import sdcard
+from src.simpanel.core import logger
+from src.simpanel.core.bridge import Bridge
+from src.simpanel.core.module_status import ModuleStatus
+from src.simpanel.network.web_server import WebServer
 
 SPI_BUS = 1
 PIN_SCK = 10
@@ -12,7 +14,6 @@ PIN_MOSI = 11
 PIN_CS = 13
 SD_MOUNT_POINT = '/sd'
 TCP_PORT = 1234
-
 
 async def connect_wifi(ssid, password):
     """Connect to WiFi asynchronously"""
@@ -24,7 +25,6 @@ async def connect_wifi(ssid, password):
         await asyncio.sleep(1)
     print("Connected! IP:", wlan.ifconfig()[0])
     return wlan
-
 
 async def main():
     """Main async function"""
@@ -86,7 +86,6 @@ async def main():
 
     except Exception as e:
         print('An error occured:', e)
-
 
 if __name__ == '__main__':
     asyncio.run(main())

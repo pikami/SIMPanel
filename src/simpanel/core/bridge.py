@@ -4,9 +4,9 @@ Connects UART and TCP server together, routing messages between them using uasyn
 """
 
 import uasyncio as asyncio
-from uart_handler import UARTHandler
-from tcp_server import TCPServer
-from uart_receiver import UARTReceiver
+from ..hardware.uart_handler import UARTHandler
+from ..network.tcp_server import TCPServer
+from .uart_receiver import UARTReceiver
 
 
 class Bridge:
