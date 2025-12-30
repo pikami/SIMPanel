@@ -1,6 +1,7 @@
-from machine import SPI, UART, Pin
+from machine import SPI, Pin
 from utime import sleep
-import sdcard, os, logger, network, socket
+import sdcard, os, logger, network
+from bridge import Bridge
 
 SPI_BUS = 1
 PIN_SCK = 10
@@ -8,6 +9,7 @@ PIN_MISO = 12
 PIN_MOSI = 11
 PIN_CS = 13
 SD_MOUNT_POINT = '/sd'
+TCP_PORT = 1234
 
 try:
     # Read Config
@@ -46,53 +48,21 @@ try:
     # Sanity check
     log.printLn('Booted... Initiating cool stuff!')
 
-    # Open UART to SIM800L
-    uart = UART(0, baudrate=115200, tx=Pin(0), rx=Pin(1))
+    # Configure UART settings
+    uart_config = {
+        'uart_id': 0,
+        'baudrate': 115200,
+        'tx_pin': 0,
+        'rx_pin': 1
+    }
 
-    # Create TCP <-> UART bridge
-    PORT = 1234
-    addr = socket.getaddrinfo('0.0.0.0', PORT)[0][-1]
-    server = socket.socket()
-    server.bind(addr)
-    server.listen(5)  # Allow up to 5 queued connections
-    server.setblocking(False)
+    # Create bridge connecting UART and TCP
+    bridge = Bridge(uart_config, TCP_PORT, logger=log)
+    log.printLn("TCP server listening on port", TCP_PORT)
 
-    log.printLn("TCP server listening on port", PORT)
-
-    clients = []  # List of connected clients
-
+    # Main loop
     while True:
-        # Accept new clients
-        try:
-            client, client_addr = server.accept()
-            log.printLn("Client connected from", client_addr)
-            client.setblocking(False)
-            clients.append(client)
-        except:
-            pass  # No new clients
-
-        # Read from UART and forward to all TCP clients
-        if uart.any():
-            data = uart.read()
-            log.printLn("UART -> TCP:", data)
-            for c in clients:
-                try:
-                    c.send(data)
-                except:
-                    log.printLn("Client disconnected")
-                    c.close()
-                    clients.remove(c)
-
-        # Read from TCP clients and forward to UART
-        for c in clients[:]:  # Copy of list to safely remove while iterating
-            try:
-                data = c.recv(1024)
-                if data:
-                    log.printLn("TCP -> UART:", data)
-                    uart.write(data)
-            except:
-                pass  # No data available or client disconnected
-
+        bridge.process()
         sleep(0.01)
 
 except Exception as e:
