@@ -15,15 +15,15 @@ class ModuleStatus(UARTReceiver):
             logger: Optional logger instance for logging parsed messages
         """
         self.logger = logger
-
-        # Status fields - will be populated as messages are parsed
-        self.operator = None  # e.g., "OMNITEL" from +COPS
-        self.operator_mode = None  # e.g., 0 from +COPS: 0,0,"OMNITEL"
-        self.operator_format = None  # e.g., 0 from +COPS: 0,0,"OMNITEL"
-
-        # Add more fields as needed for other AT commands
+        self.operator = None
+        self.operator_mode = None
+        self.operator_format = None
         self.signal_strength = None
-        self.network_registration = None
+        self.bit_error_rate = None
+        self.network_registration_mode = None
+        self.network_registration_status = None
+        self.network_registration_lac = None
+        self.network_registration_cid = None
 
     async def process(self, data):
         """
@@ -51,11 +51,12 @@ class ModuleStatus(UARTReceiver):
                 if self._parse_cops(line):
                     if self.logger:
                         self.logger.printLn("ModuleStatus: Parsed COPS:", line)
-                # Add more parsers here as needed
-                # elif self._parse_csq(line):
-                #     ...
-                # elif self._parse_creg(line):
-                #     ...
+                elif self._parse_csq(line):
+                    if self.logger:
+                        self.logger.printLn("ModuleStatus: Parsed CSQ:", line)
+                elif self._parse_creg(line):
+                    if self.logger:
+                        self.logger.printLn("ModuleStatus: Parsed CREG:", line)
 
         except Exception as e:
             if self.logger:
@@ -70,36 +71,60 @@ class ModuleStatus(UARTReceiver):
         Examples:
             +COPS: 0,0,"OMNITEL"  (connected)
             +COPS: 0              (not connected)
-
-        Args:
-            line: String line to parse (should be a single line)
-
-        Returns:
-            bool: True if message was parsed successfully, False otherwise
         """
-        # Search for +COPS: pattern anywhere in the line
-        # Pattern matches: +COPS: followed by mode (required), format (optional), operator (optional)
         pattern = r'\+COPS:\s*(\d+)(?:,(\d+))?(?:,"([^"]+)")?'
         match = re.search(pattern, line)
+        if not match:
+            return False
 
-        if match:
-            self.operator_mode = int(match.group(1))
+        self.operator_mode = int(match.group(1))
+        self.operator = None
+        self.operator_format = None
+        if match.group(2):
+            self.operator_format = int(match.group(2))
+        if match.group(3):
+            self.operator = match.group(3)
+        return True
 
-            # Format is optional
-            if match.group(2):
-                self.operator_format = int(match.group(2))
-            else:
-                self.operator_format = None
+    def _parse_csq(self, line):
+        """
+        Parse +CSQ message (Signal Quality)
+        Format: +CSQ: <rssi>,<ber>
+        Examples:
+            +CSQ: 9,9
+            +CSQ: 15,0
+        """
+        pattern = r'\+CSQ:\s*(\d+),(\d+)'
+        match = re.search(pattern, line)
+        if not match:
+            return False
 
-            # Operator name is optional
-            if match.group(3):
-                self.operator = match.group(3)
-            else:
-                self.operator = None
+        self.signal_strength = int(match.group(1))
+        self.bit_error_rate = int(match.group(2))
+        return True
 
-            return True
+    def _parse_creg(self, line):
+        """
+        Parse +CREG message (Network Registration)
+        Format: +CREG: <n>,<status>[,<lac>,<cid>]
+        Examples:
+            +CREG: 2,1,"00AA","00BB"
+            +CREG: 2,0
+        """
+        pattern = r'\+CREG:\s*(\d+),(\d+)(?:,"([^"]+)")?(?:,"([^"]+)")?'
+        match = re.search(pattern, line)
+        if not match:
+            return False
 
-        return False
+        self.network_registration_mode = int(match.group(1))
+        self.network_registration_status = int(match.group(2))
+        self.network_registration_lac = None
+        self.network_registration_cid = None
+        if match.group(3):
+            self.network_registration_lac = match.group(3)
+        if match.group(4):
+            self.network_registration_cid = match.group(4)
+        return True
 
     def get_status(self):
         """
@@ -113,7 +138,11 @@ class ModuleStatus(UARTReceiver):
             'operator_mode': self.operator_mode,
             'operator_format': self.operator_format,
             'signal_strength': self.signal_strength,
-            'network_registration': self.network_registration,
+            'bit_error_rate': self.bit_error_rate,
+            'network_registration_mode': self.network_registration_mode,
+            'network_registration_status': self.network_registration_status,
+            'network_registration_lac': self.network_registration_lac,
+            'network_registration_cid': self.network_registration_cid,
         }
 
     def __str__(self):
