@@ -11,5 +11,22 @@
     ],
     "python.analysis.extraPaths": [
         "~/.micropico-stubs/included"
+    ],
+    "micropico.pyIgnore": [
+        "**/.vscode",
+        "**/tests",
+        "**/.aiexclude",
+        "**/.env.example",
+        "**/.git",
+        "**/.gitignore",
+        "**/.micropico",
+        "**/LICENSE",
+        "**/notes.md",
+        "**/main.py",
+
+        "**/.picowgo",
+        "**/.DS_Store",
+        "**/project.pico-go",
+        "**/.idea"
     ]
 }

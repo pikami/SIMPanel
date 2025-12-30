@@ -1,123 +1,140 @@
 """
 TCP Server Module
-Handles TCP server operations for client connections.
+Handles TCP server operations for client connections using uasyncio.
 """
 
-import socket
+import uasyncio as asyncio
 
 
 class TCPServer:
-    """Handles TCP server for client connections"""
-    
+    """
+    Handles TCP server for client connections using async streams.
+    Implements UARTReceiver interface to receive and broadcast UART messages to TCP clients.
+    """
+    """Handles TCP server for client connections using async streams"""
+
     def __init__(self, port=1234, on_client_connected=None, on_data_received=None):
         """
         Initialize TCP server
-        
+
         Args:
             port: Port number to listen on (default: 1234)
-            on_client_connected: Callback function(client, addr) called when a client connects
-            on_data_received: Callback function(client, data) called when data is received from a client
+            on_client_connected: Async callback function(reader, writer, addr) called when a client connects
+            on_data_received: Async callback function(reader, writer, data) called when data is received from a client
         """
         self.port = port
         self.on_client_connected = on_client_connected
         self.on_data_received = on_data_received
-        self.server = None
-        self.clients = []
-        self._setup_server()
-    
-    def _setup_server(self):
-        """Setup and bind the TCP server socket"""
-        addr = socket.getaddrinfo('0.0.0.0', self.port)[0][-1]
-        self.server = socket.socket()
-        self.server.bind(addr)
-        self.server.listen(5)  # Allow up to 5 queued connections
-        self.server.setblocking(False)
-    
-    def accept_clients(self):
-        """
-        Accept new client connections.
-        Should be called periodically in the main loop.
-        """
+        self.clients = []  # List of (reader, writer, addr) tuples
+        self._server = None
+
+    async def _handle_client(self, reader, writer):
+        """Handle a single client connection"""
+        addr = writer.get_extra_info('peername')
+        self.clients.append((reader, writer, addr))
+
+        if self.on_client_connected:
+            await self.on_client_connected(reader, writer, addr)
+
         try:
-            client, client_addr = self.server.accept()
-            client.setblocking(False)
-            self.clients.append(client)
-            if self.on_client_connected:
-                self.on_client_connected(client, client_addr)
-        except:
-            pass  # No new clients
-    
-    def broadcast(self, data):
+            while True:
+                data = await reader.read(1024)
+                if not data:  # Client disconnected
+                    break
+                if self.on_data_received:
+                    await self.on_data_received(reader, writer, data)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            print(f"Error handling client {addr}: {e}")
+        finally:
+            self._remove_client(reader, writer)
+
+    async def start(self):
+        """Start the TCP server"""
+        self._server = await asyncio.start_server(self._handle_client, '0.0.0.0', self.port)
+        print(f"TCP server started on port {self.port}")
+        return self._server
+
+    async def process(self, data):
+        """
+        Process incoming UART data by broadcasting it to all TCP clients.
+        This method implements the UARTReceiver interface.
+
+        Args:
+            data: bytes received from UART
+        """
+        await self.broadcast(data)
+
+    async def broadcast(self, data):
         """
         Send data to all connected clients
-        
+
         Args:
             data: bytes to send to all clients
         """
-        disconnected_clients = []
-        for client in self.clients:
+        disconnected = []
+        for reader, writer, addr in self.clients[:]:
             try:
-                client.send(data)
-            except:
-                disconnected_clients.append(client)
-        
+                writer.write(data)
+                await writer.drain()
+            except Exception as e:
+                print(f"Error broadcasting to {addr}: {e}")
+                disconnected.append((reader, writer))
+
         # Remove disconnected clients
-        for client in disconnected_clients:
-            self._remove_client(client)
-    
-    def send_to_client(self, client, data):
+        for reader, writer in disconnected:
+            self._remove_client(reader, writer)
+
+    async def send_to_client(self, writer, data):
         """
         Send data to a specific client
-        
+
         Args:
-            client: The client socket to send to
+            writer: The StreamWriter to send to
             data: bytes to send
         """
         try:
-            client.send(data)
-        except:
-            self._remove_client(client)
-    
-    def process_clients(self):
-        """
-        Process incoming data from all clients.
-        Should be called periodically in the main loop.
-        """
-        for client in self.clients[:]:  # Copy of list to safely remove while iterating
-            try:
-                data = client.recv(1024)
-                if data and self.on_data_received:
-                    self.on_data_received(client, data)
-            except:
-                pass  # No data available or client disconnected
-    
-    def _remove_client(self, client):
+            writer.write(data)
+            await writer.drain()
+        except Exception as e:
+            print(f"Error sending to client: {e}")
+            # Find and remove the client
+            for reader, w, addr in self.clients[:]:
+                if w == writer:
+                    self._remove_client(reader, writer)
+                    break
+
+    def _remove_client(self, reader, writer):
         """
         Remove a client from the clients list
-        
+
         Args:
-            client: The client socket to remove
+            reader: The StreamReader
+            writer: The StreamWriter
         """
         try:
-            client.close()
+            writer.close()
+            # Wait for the writer to close (but don't block)
+            asyncio.create_task(writer.wait_closed())
         except:
             pass
-        if client in self.clients:
-            self.clients.remove(client)
-    
+
+        # Remove from clients list
+        self.clients = [(r, w, a) for r, w, a in self.clients if r != reader or w != writer]
+
     def get_client_count(self):
         """Get the number of connected clients"""
         return len(self.clients)
-    
-    def close(self):
+
+    async def close(self):
         """Close the server and all client connections"""
         # Close all clients
-        for client in self.clients[:]:
-            self._remove_client(client)
-        
+        for reader, writer, addr in self.clients[:]:
+            self._remove_client(reader, writer)
+
         # Close server
-        try:
-            self.server.close()
-        except:
-            pass
+        if self._server:
+            self._server.close()
+            await self._server.wait_closed()
 

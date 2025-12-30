@@ -26,7 +26,7 @@ class Logger:
         dir_path = self.base_path.rsplit('/', 1)[0]
         if not dir_path:
             dir_path = '/'
-        
+
         for i in range(1, self.max_files+1):
             fname = self._log_filename(i)
             # Check if the file basename exists in the directory listing
