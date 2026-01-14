@@ -52,7 +52,11 @@ async def main():
         print(os.listdir(SD_MOUNT_POINT))
 
         # Create logger
-        log = logger.Logger('/sd/log', max_lines=100, max_files=10)
+        log = logger.Logger(
+            base_path='/sd/log',
+            max_lines=config.getInt("LOG_MAXLINES", 100),
+            max_files=config.getInt("LOG_MAXFILES", 10)
+        )
 
         # Sanity check
         log.printLn('Booted... Initiating cool stuff!')
@@ -78,8 +82,8 @@ async def main():
         status_collector = StatusCollector(
             uart_handler=bridge.uart,
             logger=log,
-            interval=30,  # Collect status every 30 seconds
-            command_delay=2.0  # Wait 1 second between commands
+            interval=config.getInt("STATUS_COLLECTOR_INTERVAL", 30),
+            command_delay=config.getFloat("STATUS_COLLECTOR_CMDDELAY", 2.0)
         )
         status_collector.start()
         log.printLn("StatusCollector started as background job")
@@ -92,7 +96,7 @@ async def main():
             uart_handler=bridge.uart,
             config=config,
             module_status=module_status,
-            command_delay=2.0,
+            command_delay=config.getFloat("INIT_CMD_CMDDELAY", 2.0),
             logger=log
         )
         sim_initializer.start()

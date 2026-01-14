@@ -29,6 +29,24 @@ class Config:
         """
         return self.config.get(key)
 
+    def getInt(self, key, default=None):
+        """
+        Get a configuration value as int
+        """
+        value = self.get(key)
+        if value is not None:
+            return int(value)
+        return default
+
+    def getFloat(self, key, default=None):
+        """
+        Get a configuration value as float
+        """
+        value = self.get(key)
+        if value is not None:
+            return float(value)
+        return default
+
     def get_init_commands(self):
         """
         Get the initialization commands
