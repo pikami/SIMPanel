@@ -58,7 +58,7 @@ class SimInitializer:
         """
         Execute the initialization commands from the config.
         """
-        
+
         # Wait for operator_mode to be set
         self.logger.printLn("SimInitializer: Waiting for operator mode to be set...")
         while self.module_status.operator_mode == None:

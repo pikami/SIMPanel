@@ -24,6 +24,7 @@ class ModuleStatus(UARTReceiver):
         self.network_registration_status = None
         self.network_registration_lac = None
         self.network_registration_cid = None
+        self.imei = None
 
     async def process(self, data):
         """
@@ -39,24 +40,18 @@ class ModuleStatus(UARTReceiver):
             else:
                 message = str(data)
 
-            # Split message into lines and process each line
-            # Messages can contain multiple lines (e.g., AT command, response, OK)
-            lines = message.split('\n')
-            for line in lines:
-                line = line.strip()
-                if not line:
-                    continue
-
-                # Try to parse the line
-                if self._parse_cops(line):
-                    if self.logger:
-                        self.logger.printLn("ModuleStatus: Parsed COPS:", line)
-                elif self._parse_csq(line):
-                    if self.logger:
-                        self.logger.printLn("ModuleStatus: Parsed CSQ:", line)
-                elif self._parse_creg(line):
-                    if self.logger:
-                        self.logger.printLn("ModuleStatus: Parsed CREG:", line)
+            if self._parse_cops(message):
+                if self.logger:
+                    self.logger.printLn("ModuleStatus: Parsed COPS.")
+            elif self._parse_csq(message):
+                if self.logger:
+                    self.logger.printLn("ModuleStatus: Parsed CSQ.")
+            elif self._parse_creg(message):
+                if self.logger:
+                    self.logger.printLn("ModuleStatus: Parsed CREG.")
+            elif self._parse_gns(message):
+                if self.logger:
+                    self.logger.printLn("ModuleStatus: Parsed GNS.")
 
         except Exception as e:
             if self.logger:
@@ -126,6 +121,19 @@ class ModuleStatus(UARTReceiver):
             self.network_registration_cid = match.group(4)
         return True
 
+    def _parse_gns(self, payload):
+        """
+        Parse +GSN message (IMEI)
+        Format: AT+GSN\r\n<sn>\r\n
+        """
+        pattern = r'AT\+GSN\r\n(\d+)\r\n'
+        match = re.search(pattern, payload)
+        if not match:
+            return False
+
+        self.imei = match.group(1)
+        return True
+
     def get_status(self):
         """
         Get current module status as a dictionary.
@@ -143,6 +151,7 @@ class ModuleStatus(UARTReceiver):
             'network_registration_status': self.network_registration_status,
             'network_registration_lac': self.network_registration_lac,
             'network_registration_cid': self.network_registration_cid,
+            'imei': self.imei
         }
 
     def __str__(self):

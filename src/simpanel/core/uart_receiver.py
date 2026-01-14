@@ -3,8 +3,6 @@ UART Receiver Interface
 Defines the interface for UART message receivers.
 """
 
-import uasyncio as asyncio
-
 class UARTReceiver:
     """
     Interface/protocol for UART message receivers.

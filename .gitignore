@@ -1,3 +1,4 @@
-tests/
 .env
 notes.md
+excluded
+__pycache__

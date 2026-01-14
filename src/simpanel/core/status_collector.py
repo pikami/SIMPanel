@@ -6,7 +6,7 @@ class StatusCollector:
     to the SIM module and waits for responses.
     """
 
-    def __init__(self, uart_handler, logger=None, interval=30, command_delay=1.0):
+    def __init__(self, uart_handler, logger=None, interval=30, command_delay=1.0, rare_commands_every_n_cycles=10):
         """
         Initialize StatusCollector
 
@@ -20,6 +20,8 @@ class StatusCollector:
         self.logger = logger
         self.interval = interval
         self.command_delay = command_delay
+        self.rare_commands_every_n_cycles = rare_commands_every_n_cycles
+        self.current_cycle = 0
         self._running = False
         self._task = None
 
@@ -29,6 +31,11 @@ class StatusCollector:
             "AT+COPS?\r\n",      # Current operator selection
             "AT+CSQ\r\n",        # Signal quality
             "AT+CREG?\r\n",      # Network registration
+        ]
+
+        # List of AT commands to send less often
+        self.rare_status_commands = [
+            "AT+GSN\r\n"
         ]
 
     async def _send_command(self, command):
@@ -51,6 +58,15 @@ class StatusCollector:
                 break
             await self._send_command(command)
             await asyncio.sleep(self.command_delay)
+
+        self.current_cycle += 1
+        if self.current_cycle >= self.rare_commands_every_n_cycles:
+            self.current_cycle = 0
+            for command in self.rare_status_commands:
+                if not self._running:
+                    break
+                await self._send_command(command)
+                await asyncio.sleep(self.command_delay)
 
     async def _run_loop(self):
         """
