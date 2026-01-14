@@ -4,7 +4,7 @@ Simple HTTP server for serving module status and other endpoints using uasyncio.
 """
 
 import uasyncio as asyncio
-
+import os
 
 class WebServer:
     """Simple HTTP server for serving endpoints"""
@@ -76,6 +76,12 @@ class WebServer:
             await self._handle_status(writer)
         elif path == '/' or path == '/index.html':
             await self._handle_root(writer)
+        elif path == '/sd':
+            await self._handle_log_list(writer)
+        elif path.startswith('/sd/'):
+            # Extract filename from path
+            filename = path[4:]  # Remove '/sd/' prefix
+            await self._handle_log_file(writer, filename)
         else:
             await self._send_error(writer, 404, "Not Found")
 
@@ -111,6 +117,71 @@ class WebServer:
 </body>
 </html>"""
         await self._send_response(writer, html, 200, 'text/html')
+
+    async def _handle_log_list(self, writer):
+        """Handle /sd endpoint - return JSON list of log files"""
+        log_dir = '/sd'
+        try:
+            # List files in log directory
+            files = os.listdir(log_dir)
+            # Filter to only include files (not directories) and sort them
+            file_list = []
+            for item in files:
+                item_path = log_dir + '/' + item
+                try:
+                    # Check if it's a file by trying to stat it
+                    # In MicroPython, directories will typically fail or have different stat results
+                    stat = os.stat(item_path)
+                    # Try to open as file to confirm it's a file
+                    try:
+                        with open(item_path, 'r'):
+                            file_list.append(item)
+                    except:
+                        # If we can't open it as a file, skip it
+                        pass
+                except OSError:
+                    # If stat fails, skip this item
+                    pass
+
+            file_list.sort()
+            await self._send_json(writer, {'files': file_list}, 200)
+        except OSError as e:
+            # Directory might not exist
+            await self._send_json(writer, {'error': f'Failed to list log directory: {e}', 'files': []}, 404)
+        except Exception as e:
+            if self.logger:
+                self.logger.printLn("Error listing logs:", e)
+            await self._send_json(writer, {'error': 'Internal server error', 'files': []}, 500)
+
+    async def _handle_log_file(self, writer, filename):
+        """Handle /sd/<filename> endpoint - return contents of log file"""
+        # Security: prevent directory traversal
+        if '..' in filename or '/' in filename or '\\' in filename:
+            await self._send_error(writer, 400, "Bad Request: Invalid filename")
+            return
+
+        file_path = '/sd/' + filename
+        try:
+            # Check if file exists
+            try:
+                os.stat(file_path)
+            except OSError:
+                await self._send_error(writer, 404, "File Not Found")
+                return
+
+            # Read file contents
+            with open(file_path, 'r') as f:
+                content = f.read()
+
+            # Send as plain text
+            content_bytes = content.encode('utf-8')
+            await self._send_response(writer, content_bytes, 200, 'text/plain')
+        except OSError as e:
+            await self._send_error(writer, 500, f"Failed to read file: {e}")
+        except Exception as e:
+            if self.logger:
+                self.logger.printLn("Error reading log file:", e)
+            await self._send_error(writer, 500, "Internal Server Error")
 
     async def _send_json(self, writer, data, status_code=200):
         """Send JSON response"""

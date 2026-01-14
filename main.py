@@ -4,7 +4,10 @@ import os, network
 from src.simpanel.hardware import sdcard
 from src.simpanel.core import logger
 from src.simpanel.core.bridge import Bridge
+from src.simpanel.core.config import Config
 from src.simpanel.core.module_status import ModuleStatus
+from src.simpanel.core.sim_initializer import SimInitializer
+from src.simpanel.core.status_collector import StatusCollector
 from src.simpanel.network.web_server import WebServer
 
 SPI_BUS = 1
@@ -30,17 +33,12 @@ async def main():
     """Main async function"""
     try:
         # Read Config
-        config = {}
-        with open(".env") as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith("#"):
-                    key, value = line.split("=", 1)
-                    config[key] = value
-        print('WIFI_SSID:', config["WIFI_SSID"])
+        config = Config()
+        config.load()
+        print('WIFI_SSID:', config.get("WIFI_SSID"))
 
         # Connect to WIFI
-        await connect_wifi(config["WIFI_SSID"], config["WIFI_PASS"])
+        await connect_wifi(config.get("WIFI_SSID"), config.get("WIFI_PASS"))
 
         # Open SD card
         spi = SPI(SPI_BUS, sck=Pin(PIN_SCK), mosi=Pin(PIN_MOSI), miso=Pin(PIN_MISO))
@@ -54,7 +52,7 @@ async def main():
         print(os.listdir(SD_MOUNT_POINT))
 
         # Create logger
-        log = logger.Logger('/sd/log', max_lines=100, max_files=3)
+        log = logger.Logger('/sd/log', max_lines=100, max_files=10)
 
         # Sanity check
         log.printLn('Booted... Initiating cool stuff!')
@@ -76,10 +74,32 @@ async def main():
         bridge.register_uart_receiver(module_status)
         log.printLn("ModuleStatus registered for UART message parsing")
 
+        # Create and start status collector background job
+        status_collector = StatusCollector(
+            uart_handler=bridge.uart,
+            logger=log,
+            interval=30,  # Collect status every 30 seconds
+            command_delay=2.0  # Wait 1 second between commands
+        )
+        status_collector.start()
+        log.printLn("StatusCollector started as background job")
+
+        # Output init_commands
+        log.printLn("Init commands:", config.get_init_commands())
+
+        # Create and start sim initializer background job
+        sim_initializer = SimInitializer(
+            uart_handler=bridge.uart,
+            config=config,
+            module_status=module_status,
+            command_delay=2.0,
+            logger=log
+        )
+        sim_initializer.start()
+
         # Create and start web server
         web_server = WebServer(port=80, module_status=module_status, logger=log)
         await web_server.start()
-        log.printLn("Web server started on port 80")
 
         # Start the bridge (this will run the async event loop)
         await bridge.run()
